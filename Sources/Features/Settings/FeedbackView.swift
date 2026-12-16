@@ -61,7 +61,7 @@ struct FeedbackView: View {
                     submit()
                 } label: {
                     HStack {
-                        if isSubmitting { ProgressView().scaleFactor(0.8) }
+                        if isSubmitting { ProgressView().scaleEffect(0.8) }
                         Text(isSubmitting ? "正在提交…" : "提交反馈")
                     }
                 }
