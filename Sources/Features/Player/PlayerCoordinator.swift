@@ -202,10 +202,12 @@ final class PlayerCoordinator: NSObject, ObservableObject {
             let source = try await LibraryManager.shared.playbackSource(for: item, library: library)
             await MainActor.run {
                 self.statusMessage = nil
-                var list: [(url: URL, headers: [String: String])] = [(source.url, source.headers)]
-                for url in source.alternateURLs { list.append((url, source.headers)) }
-                if !source.headers.isEmpty {
-                    for url in [source.url] + source.alternateURLs { list.append((url, [:])) }
+                var list: [(url: URL, headers: [String: String])] = []
+                for url in [source.url] + source.alternateURLs {
+                    list.append((url, source.headers))
+                    if !source.headers.isEmpty {
+                        list.append((url, [:]))
+                    }
                 }
                 self.attempts = list
                 self.attemptIndex = 1
