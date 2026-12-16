@@ -215,34 +215,43 @@ final class JSModuleEngine {
       error: function () { console.log.apply(console, arguments); },
       warn: function () { console.log.apply(console, arguments); }
     };
+    function __rexNormRequest(url, options) {
+      if (url && typeof url === 'object') {
+        options = url;
+        url = options.url || options.uri || '';
+      } else {
+        options = options || {};
+      }
+      return { url: String(url || ''), options: options };
+    }
     var Widget = {
       http: {
         get: function (url, options) {
-          options = options || {};
-          var raw = __rexHTTP('GET', String(url), JSON.stringify(options));
+          var n = __rexNormRequest(url, options);
+          var raw = __rexHTTP('GET', n.url, JSON.stringify(n.options));
           var r = JSON.parse(raw);
           if (r.error) { return Promise.reject(new Error(r.error)); }
           return Promise.resolve({ status: r.status, data: __rexParse(r.body), headers: r.headers || {} });
         },
         post: function (url, body, options) {
-          options = options || {};
-          options.body = body;
-          var raw = __rexHTTP('POST', String(url), JSON.stringify(options));
+          var n = __rexNormRequest(url, options);
+          if (arguments.length >= 2 && body !== undefined) { n.options.body = body; }
+          var raw = __rexHTTP('POST', n.url, JSON.stringify(n.options));
           var r = JSON.parse(raw);
           if (r.error) { return Promise.reject(new Error(r.error)); }
           return Promise.resolve({ status: r.status, data: __rexParse(r.body), headers: r.headers || {} });
         },
         request: function (url, options) {
-          options = options || {};
-          var method = String(options.method || 'GET').toUpperCase();
-          var raw = __rexHTTP(method, String(url), JSON.stringify(options));
+          var n = __rexNormRequest(url, options);
+          var method = String(n.options.method || 'GET').toUpperCase();
+          var raw = __rexHTTP(method, n.url, JSON.stringify(n.options));
           var r = JSON.parse(raw);
           if (r.error) { return Promise.reject(new Error(r.error)); }
           return Promise.resolve({ status: r.status, data: __rexParse(r.body), headers: r.headers || {} });
         },
         load: function (url, options) {
-          options = options || {};
-          var raw = __rexHTTP('GET', String(url), JSON.stringify(options));
+          var n = __rexNormRequest(url, options);
+          var raw = __rexHTTP('GET', n.url, JSON.stringify(n.options));
           var r = JSON.parse(raw);
           if (r.error) { return Promise.reject(new Error(r.error)); }
           return Promise.resolve(__rexParse(r.body));
@@ -335,10 +344,19 @@ final class JSModuleEngine {
             for (key, value) in rawHeaders { headers[key] = "\(value)" }
         }
 
-        var bodyData: Data?
+        var bodyValue: Any?
         if let body = options["body"] {
+            bodyValue = body
+        } else if let dataValue = options["data"] {
+            bodyValue = dataValue
+        }
+        var bodyData: Data?
+        if let body = bodyValue {
             if let string = body as? String {
                 bodyData = string.data(using: .utf8)
+                if headers.keys.contains(where: { $0.lowercased() == "content-type" }) == false {
+                    headers["Content-Type"] = "application/x-www-form-urlencoded"
+                }
             } else if let data = try? JSONSerialization.data(withJSONObject: body, options: [.fragmentsAllowed]) {
                 bodyData = data
                 if headers.keys.contains(where: { $0.lowercased() == "content-type" }) == false {
