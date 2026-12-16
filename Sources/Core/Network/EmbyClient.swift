@@ -198,6 +198,30 @@ final class EmbyClient {
         return baseURL.appendingPathComponent("Videos/\(itemID)/stream").appendingQueryItems(items)
     }
 
+    /// 非直连容器（mkv/avi 等）走 Emby HLS 转码，AVPlayer 才能播放。
+    func hlsStreamURL(itemID: String, mediaSourceID: String?, playSessionID: String) -> URL {
+        var items: [(String, String?)] = [
+            ("api_key", token),
+            ("DeviceId", deviceID),
+            ("PlaySessionId", playSessionID),
+            ("VideoCodec", "h264"),
+            ("AudioCodec", "aac"),
+            ("AudioBitrate", "192000"),
+            ("MaxAudioChannels", "2"),
+            ("TranscodingContainer", "ts"),
+            ("TranscodingProtocol", "hls"),
+            ("SegmentContainer", "ts"),
+            ("MinSegments", "1"),
+            ("BreakOnNonKeyFrames", "true"),
+            ("AllowVideoStreamCopy", "true"),
+            ("AllowAudioStreamCopy", "true")
+        ]
+        if let mediaSourceID, !mediaSourceID.isEmpty {
+            items.append(("MediaSourceId", mediaSourceID))
+        }
+        return baseURL.appendingPathComponent("Videos/\(itemID)/master.m3u8").appendingQueryItems(items)
+    }
+
     func imageURL(itemID: String, kind: String, tag: String?, maxWidth: Int = 600) -> URL? {
         var path = "Items/\(itemID)/Images/\(kind)"
         if kind == "Backdrop" { path += "/0" }
