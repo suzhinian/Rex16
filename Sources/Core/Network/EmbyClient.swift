@@ -242,7 +242,7 @@ final class EmbyClient {
             "UserId": userID,
             "DeviceProfile": [
                 "Name": "Rex",
-                "MaxStreamingBitrate": 120_000_000,
+                "MaxStreamingBitrate": 12_000_000,
                 "MaxStaticBitrate": 100_000_000,
                 "DirectPlayProfiles": [
                     [
@@ -319,31 +319,32 @@ final class EmbyClient {
     }
 
     private func resolveEmbyURL(_ raw: String, token: String) -> URL? {
-        var url: URL?
+        var candidate: String
         if raw.hasPrefix("http://") || raw.hasPrefix("https://") {
-            url = URL(string: raw)
+            candidate = raw
         } else if raw.hasPrefix("/") {
-            guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else { return nil }
-            let combined: String
-            if baseURL.path != "/" && !baseURL.path.isEmpty && !raw.hasPrefix(baseURL.path) {
-                combined = baseURL.path + raw
-            } else {
-                combined = raw
+            var origin = "\(baseURL.scheme ?? "https")://\(baseURL.host ?? "")"
+            if let port = baseURL.port, port != 443, port != 80 {
+                origin += ":\(port)"
             }
-            if let qIndex = combined.firstIndex(of: "?") {
-                components.path = String(combined[..<qIndex])
-                components.query = String(combined[combined.index(after: qIndex)...])
+            let basePath = baseURL.path
+            if basePath != "/" && !basePath.isEmpty && !raw.hasPrefix(basePath) {
+                candidate = origin + basePath + raw
             } else {
-                components.path = combined
-                components.query = nil
+                candidate = origin + raw
             }
-            url = components.url
         } else {
-            url = baseURL.appendingPathComponent(raw)
+            var base = baseURL.absoluteString
+            if !base.hasSuffix("/") { base += "/" }
+            candidate = base + raw
         }
-        guard let resolved = url else { return nil }
-        if let query = resolved.query, query.contains("api_key=") { return resolved }
-        return resolved.appendingQueryItems([("api_key", token)])
+        guard var components = URLComponents(string: candidate) else { return nil }
+        var items = components.queryItems ?? []
+        if !items.contains(where: { $0.name.lowercased() == "api_key" }) {
+            items.append(URLQueryItem(name: "api_key", value: token))
+            components.queryItems = items
+        }
+        return components.url
     }
 
     /// 非直连容器（mkv/avi 等）走 Emby HLS 转码，AVPlayer 才能播放。
@@ -354,6 +355,7 @@ final class EmbyClient {
             ("PlaySessionId", playSessionID),
             ("VideoCodec", "h264"),
             ("AudioCodec", "aac"),
+            ("VideoBitrate", "8000000"),
             ("AudioBitrate", "192000"),
             ("MaxAudioChannels", "2"),
             ("TranscodingContainer", "ts"),

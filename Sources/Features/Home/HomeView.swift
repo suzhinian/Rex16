@@ -147,7 +147,7 @@ struct HomeView: View {
         case .scriptFunction:
             return !(viewModel.moduleStates[widget.id]?.items.isEmpty ?? true)
         case .calendar:
-            return !store.calendarEntries.isEmpty
+            return true
         case .aiSearch:
             return true
         }

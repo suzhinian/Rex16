@@ -42,6 +42,8 @@ final class PlayerCoordinator: NSObject, ObservableObject {
     private var alternateURLs: [URL] = []
     private var attemptIndex = 0
     private var currentHeaders: [String: String] = [:]
+    private var stallToken = UUID()
+    private var bufferingWatchToken = UUID()
 
     let player = AVPlayer()
     private(set) var library: Library
@@ -122,7 +124,9 @@ final class PlayerCoordinator: NSObject, ObservableObject {
                 self.isPlaying = player.timeControlStatus == .playing
                 if player.timeControlStatus == .waitingToPlayAtSpecifiedRate {
                     self.isBuffering = true
+                    self.scheduleBufferingWatchdog()
                 } else if player.timeControlStatus == .playing {
+                    self.bufferingWatchToken = UUID()
                     self.isBuffering = false
                 }
             }
@@ -227,7 +231,7 @@ final class PlayerCoordinator: NSObject, ObservableObject {
         let asset = AVURLAsset(url: url, options: options)
         let avItem = AVPlayerItem(asset: asset)
         // 网络缓冲与画质优化
-        avItem.preferredForwardBufferDuration = 12
+        avItem.preferredForwardBufferDuration = 3
         avItem.preferredPeakBitRate = 0
         avItem.canUseNetworkResourcesForLiveStreamingWhilePaused = true
         player.replaceCurrentItem(with: avItem)
@@ -236,6 +240,43 @@ final class PlayerCoordinator: NSObject, ObservableObject {
         observeCurrentItem(avItem)
         pendingAutoplay = autoplayAfterReady
         updateNowPlaying()
+        scheduleStallCheck()
+        scheduleBufferingWatchdog()
+    }
+
+    private func scheduleBufferingWatchdog() {
+        let token = UUID()
+        bufferingWatchToken = token
+        let baseline = currentTime
+        DispatchQueue.main.asyncAfter(deadline: .now() + 14) { [weak self] in
+            guard let self, self.bufferingWatchToken == token, self.isBuffering else { return }
+            if abs(self.currentTime - baseline) < 0.3 {
+                if self.tryNextAlternate() { return }
+                if self.errorMessage == nil {
+                    self.errorMessage = "缓冲超时：14 秒内没有收到视频数据（\(self.sourceDescription ?? "未知地址")）"
+                    self.isBuffering = false
+                    self.statusMessage = nil
+                }
+            }
+        }
+    }
+
+    private func scheduleStallCheck() {
+        let token = UUID()
+        stallToken = token
+        DispatchQueue.main.asyncAfter(deadline: .now() + 16) { [weak self] in
+            guard let self, self.stallToken == token else { return }
+            let status = self.currentAVItem?.status
+            let notPlaying = self.player.timeControlStatus != .playing && self.currentTime < 0.3
+            if status != .readyToPlay || notPlaying {
+                if self.tryNextAlternate() { return }
+                if self.errorMessage == nil {
+                    self.errorMessage = "加载超时：服务器 16 秒内没有返回可用画面（\(self.sourceDescription ?? "未知地址")）"
+                    self.isBuffering = false
+                    self.statusMessage = nil
+                }
+            }
+        }
     }
 
     private func tryNextAlternate() -> Bool {
@@ -243,6 +284,7 @@ final class PlayerCoordinator: NSObject, ObservableObject {
         let next = alternateURLs[attemptIndex]
         attemptIndex += 1
         statusMessage = "主线路不可用，切换备用线路 \(attemptIndex)/\(alternateURLs.count)…"
+        errorMessage = nil
         let shouldPlay = pendingAutoplay || isPlaying
         configureCurrentItem(url: next, headers: currentHeaders, autoplayAfterReady: shouldPlay)
         isBuffering = true
@@ -274,7 +316,9 @@ final class PlayerCoordinator: NSObject, ObservableObject {
                 case .readyToPlay:
                     let seconds = avItem.duration.seconds
                     if seconds.isFinite && seconds > 0 { self.duration = seconds }
+                    self.stallToken = UUID()
                     self.isBuffering = false
+                    self.errorMessage = nil
                     self.statusMessage = nil
                     if self.pendingAutoplay {
                         self.pendingAutoplay = false
