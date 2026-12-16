@@ -262,10 +262,17 @@ final class RexStore: ObservableObject {
         Array(Set(episodes(seriesID: seriesID).compactMap { $0.seasonNumber })).sorted()
     }
 
+    static func normalizedSearchText(_ text: String) -> String {
+        let lowered = text.lowercased()
+        let filtered = lowered.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }
+        return String(String.UnicodeScalarView(filtered))
+    }
+
     func searchIndex(query: String, libraryIDs: Set<String>? = nil) -> [MediaItem] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !q.isEmpty else { return [] }
-        return items.filter { item in
+        let normalizedQuery = RexStore.normalizedSearchText(q)
+        let rawMatches = items.filter { item in
             if item.kind == .episode || item.isFolder { return false }
             if let libraryIDs, !libraryIDs.contains(item.libraryID) { return false }
             return item.title.lowercased().contains(q)
@@ -273,6 +280,18 @@ final class RexStore: ObservableObject {
                 || item.genres.contains { $0.lowercased().contains(q) }
                 || item.people.contains { $0.name.lowercased().contains(q) }
         }
+        if !normalizedQuery.isEmpty {
+            let fuzzy = items.filter { item in
+                if item.kind == .episode || item.isFolder || rawMatches.contains(where: { $0.id == item.id }) { return false }
+                if let libraryIDs, !libraryIDs.contains(item.libraryID) { return false }
+                let titleNorm = RexStore.normalizedSearchText(item.title)
+                let originalNorm = item.originalTitle.map { RexStore.normalizedSearchText($0) } ?? ""
+                return titleNorm.contains(normalizedQuery) || normalizedQuery.contains(titleNorm) && titleNorm.count >= 2
+                    || (!originalNorm.isEmpty && (originalNorm.contains(normalizedQuery) || normalizedQuery.contains(originalNorm)))
+            }
+            return rawMatches + fuzzy
+        }
+        return rawMatches
     }
 
     // MARK: - 播放进度
