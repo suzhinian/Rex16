@@ -1,0 +1,86 @@
+name: Rex
+options:
+  bundleIdPrefix: tv.rexnow
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "15.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    CLANG_ENABLE_MODULES: YES
+
+targets:
+  Rex:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: Sources
+      - path: Resources
+        excludes:
+          - "Info.plist"
+    settings:
+      base:
+        PRODUCT_NAME: Rex
+        PRODUCT_BUNDLE_IDENTIFIER: tv.rexnow.app.rebuild
+        INFOPLIST_FILE: Resources/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        MARKETING_VERSION: "1.0.1"
+        CURRENT_PROJECT_VERSION: "7"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
+        SUPPORTS_MACCATALYST: NO
+        SWIFT_EMIT_LOC_STRINGS: NO
+        ENABLE_PREVIEWS: YES
+    dependencies:
+      - sdk: AVFoundation.framework
+      - sdk: AVKit.framework
+      - sdk: BackgroundTasks.framework
+      - sdk: CloudKit.framework
+      - sdk: CryptoKit.framework
+      - sdk: JavaScriptCore.framework
+      - sdk: LocalAuthentication.framework
+      - sdk: MediaPlayer.framework
+      - sdk: Network.framework
+      - sdk: Speech.framework
+      - sdk: StoreKit.framework
+      - sdk: UserNotifications.framework
+
+  RexTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: Tests/RexTests
+    dependencies:
+      - target: Rex
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: tv.rexnow.app.rebuild.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Rex.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Rex"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+schemes:
+  Rex:
+    build:
+      targets:
+        Rex: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - RexTests
+    archive:
+      config: Release

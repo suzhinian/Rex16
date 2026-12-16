@@ -1,0 +1,216 @@
+import Foundation
+
+struct EmbyUserData: Codable {
+    var PlayedPercentage: Double?
+    var PlaybackPositionTicks: Int64?
+    var Played: Bool?
+}
+
+struct EmbyMediaStream: Codable {
+    var Type: String?
+    var Index: Int?
+    var Codec: String?
+    var Language: String?
+    var DisplayTitle: String?
+    var IsDefault: Bool?
+}
+
+struct EmbyMediaSource: Codable {
+    var Id: String?
+    var Path: String?
+    var Container: String?
+    var RunTimeTicks: Int64?
+    var MediaStreams: [EmbyMediaStream]?
+}
+
+struct EmbyItem: Codable {
+    var Id: String
+    var Name: String?
+    var Type: String?
+    var Overview: String?
+    var ProductionYear: Int?
+    var RunTimeTicks: Int64?
+    var CommunityRating: Double?
+    var Genres: [String]?
+    var ImageTags: [String: String]?
+    var BackdropImageTags: [String]?
+    var SeriesId: String?
+    var SeriesName: String?
+    var ParentIndexNumber: Int?
+    var IndexNumber: Int?
+    var PremiereDate: String?
+    var ProviderIds: [String: String]?
+    var UserData: EmbyUserData?
+    var MediaSources: [EmbyMediaSource]?
+}
+
+struct EmbyItemsResponse: Codable {
+    var Items: [EmbyItem]?
+    var TotalRecordCount: Int?
+}
+
+private struct EmbyAuthResponse: Codable {
+    struct User: Codable {
+        var Id: String
+        var Name: String?
+    }
+    var AccessToken: String
+    var User: User
+}
+
+enum EmbyError: LocalizedError {
+    case invalidServer
+    case unauthorized
+    case badStatus(Int, String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidServer: return "Emby 服务器地址无效"
+        case .unauthorized: return "Emby 用户名或密码不正确"
+        case .badStatus(let code, let body):
+            return body.isEmpty ? "Emby 返回 HTTP \(code)" : "Emby 返回 HTTP \(code)：\(body.prefix(120))"
+        }
+    }
+}
+
+final class EmbyClient {
+    let baseURL: URL
+    let token: String
+    let userID: String
+    let deviceID: String
+
+    init(baseURL: URL, token: String, userID: String, deviceID: String) {
+        self.baseURL = baseURL
+        self.token = token
+        self.userID = userID
+        self.deviceID = deviceID
+    }
+
+    static func normalizeServerURL(_ raw: String) throws -> URL {
+        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !value.contains("://") { value = "http://" + value }
+        while value.hasSuffix("/") { value.removeLast() }
+        guard let url = URL(string: value), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), url.host != nil else {
+            throw EmbyError.invalidServer
+        }
+        return url
+    }
+
+    static func deviceID() -> String {
+        let key = "rex.emby.deviceID"
+        if let existing = UserDefaults.standard.string(forKey: key) { return existing }
+        let value = UUID().uuidString
+        UserDefaults.standard.set(value, forKey: key)
+        return value
+    }
+
+    static func authHeader(deviceID: String) -> String {
+        "MediaBrowser Client=\"Rex\", Device=\"iOS\", DeviceId=\"\(deviceID)\", Version=\"\(RexStore.appVersion)\""
+    }
+
+    static func authenticate(serverURL: String, username: String, password: String) async throws -> EmbyClient {
+        let base = try normalizeServerURL(serverURL)
+        let device = deviceID()
+        let url = base.appendingPathComponent("Users/AuthenticateByName")
+        let response = try await HTTPClient.shared.send(
+            method: "POST",
+            url: url,
+            headers: [
+                "Content-Type": "application/json",
+                "X-Emby-Authorization": authHeader(deviceID: device)
+            ],
+            body: JSONBody.data(["Username": username, "Pw": password])
+        )
+        if response.statusCode == 401 { throw EmbyError.unauthorized }
+        guard response.isSuccess else { throw EmbyError.badStatus(response.statusCode, response.text) }
+        let auth = try response.decode(EmbyAuthResponse.self)
+        return EmbyClient(baseURL: base, token: auth.AccessToken, userID: auth.User.Id, deviceID: device)
+    }
+
+    private var authHeaders: [String: String] {
+        [
+            "X-Emby-Token": token,
+            "X-Emby-Authorization": Self.authHeader(deviceID: deviceID)
+        ]
+    }
+
+    func fetchTopLevelItems() async throws -> [EmbyItem] {
+        let url = baseURL.appendingPathComponent("Users/\(userID)/Items")
+            .appendingQueryItems([
+                ("Recursive", "true"),
+                ("IncludeItemTypes", "Movie,Series"),
+                ("Fields", "Overview,ProductionYear,Genres,CommunityRating,Path,MediaSources,ProviderIds"),
+                ("ImageTypeLimit", "1"),
+                ("EnableImageTypes", "Primary,Backdrop"),
+                ("SortBy", "DateCreated"),
+                ("SortOrder", "Descending"),
+                ("Limit", "400")
+            ])
+        let response = try await HTTPClient.shared.send(url: url, headers: authHeaders)
+        if response.statusCode == 401 { throw EmbyError.unauthorized }
+        guard response.isSuccess else { throw EmbyError.badStatus(response.statusCode, response.text) }
+        let payload = try response.decode(EmbyItemsResponse.self)
+        return payload.Items ?? []
+    }
+
+    func fetchEpisodes(seriesID: String) async throws -> [EmbyItem] {
+        let url = baseURL.appendingPathComponent("Shows/\(seriesID)/Episodes")
+            .appendingQueryItems([
+                ("UserId", userID),
+                ("Fields", "Overview,ProductionYear,Genres,MediaSources,ProviderIds")
+            ])
+        let response = try await HTTPClient.shared.send(url: url, headers: authHeaders)
+        if response.statusCode == 401 { throw EmbyError.unauthorized }
+        guard response.isSuccess else { throw EmbyError.badStatus(response.statusCode, response.text) }
+        let payload = try response.decode(EmbyItemsResponse.self)
+        return payload.Items ?? []
+    }
+
+    func fetchItem(itemID: String) async throws -> EmbyItem {
+        let url = baseURL.appendingPathComponent("Users/\(userID)/Items/\(itemID)")
+        let response = try await HTTPClient.shared.send(url: url, headers: authHeaders)
+        if response.statusCode == 401 { throw EmbyError.unauthorized }
+        guard response.isSuccess else { throw EmbyError.badStatus(response.statusCode, response.text) }
+        return try response.decode(EmbyItem.self)
+    }
+
+    /// 直接播放地址（静态直连，交给播放器处理转码/封装）。
+    func streamURL(itemID: String, mediaSourceID: String? = nil) -> URL {
+        var items: [(String, String?)] = [
+            ("static", "true"),
+            ("api_key", token)
+        ]
+        if let mediaSourceID, !mediaSourceID.isEmpty {
+            items.append(("MediaSourceId", mediaSourceID))
+        }
+        return baseURL.appendingPathComponent("Videos/\(itemID)/stream").appendingQueryItems(items)
+    }
+
+    func imageURL(itemID: String, kind: String, tag: String?, maxWidth: Int = 600) -> URL? {
+        var path = "Items/\(itemID)/Images/\(kind)"
+        if kind == "Backdrop" { path += "/0" }
+        var items: [(String, String?)] = [("api_key", token), ("maxWidth", String(maxWidth))]
+        if let tag, !tag.isEmpty { items.append(("tag", tag)) }
+        return baseURL.appendingPathComponent(path).appendingQueryItems(items)
+    }
+
+    func reportProgress(itemID: String, positionTicks: Int64, isPaused: Bool) {
+        let url = baseURL.appendingPathComponent("Sessions/Playing/Progress")
+        let body: [String: Any] = [
+            "ItemId": itemID,
+            "PositionTicks": positionTicks,
+            "IsPaused": isPaused,
+            "CanSeek": true,
+            "PlayMethod": "DirectStream"
+        ]
+        guard let data = JSONBody.data(body) else { return }
+        Task.detached(priority: .utility) { [headers = authHeaders] in
+            _ = try? await HTTPClient.shared.send(
+                method: "POST",
+                url: url,
+                headers: headers.merging(["Content-Type": "application/json"]) { _, new in new },
+                body: data
+            )
+        }
+    }
+}

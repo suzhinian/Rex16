@@ -1,0 +1,186 @@
+{
+  "title": "Rex 官方模块",
+  "description": "Rex 官方维护的推荐模块合集",
+  "icon": "https://assets.rexnow.tv/scripts/rex-icon.png",
+  "widgets": [
+    {
+      "id": "rex.tmdb",
+      "title": "Rex TMDB",
+      "version": "1.2.4",
+      "requiredVersion": "0.0.1",
+      "description": "Rex 官方影视数据模块，提供 TMDB 榜单、片单、分类及按语言更新的地区剧集与综艺",
+      "author": "Rex",
+      "url": "https://assets.rexnow.tv/scripts/rex-tmdb.js",
+      "i18n": {
+        "en": {
+          "Rex 官方影视数据模块，提供 TMDB 榜单、片单、分类及按语言更新的地区剧集与综艺": "Rex's official media module with TMDB charts, lists, categories, and language-aware regional series and variety shows"
+        },
+        "zh-Hant": {
+          "Rex 官方影视数据模块，提供 TMDB 榜单、片单、分类及按语言更新的地区剧集与综艺": "Rex 官方影視資料模組，提供 TMDB 榜單、片單、分類及按語言更新的地區劇集與綜藝"
+        },
+        "ja": {
+          "Rex 官方影视数据模块，提供 TMDB 榜单、片单、分类及按语言更新的地区剧集与综艺": "TMDBランキング、リスト、カテゴリー、言語別の地域ドラマとバラエティを提供するRex公式映像モジュール"
+        },
+        "ko": {
+          "Rex 官方影视数据模块，提供 TMDB 榜单、片单、分类及按语言更新的地区剧集与综艺": "TMDB 차트, 목록, 카테고리와 언어별 지역 드라마 및 예능을 제공하는 Rex 공식 미디어 모듈"
+        },
+        "es": {
+          "Rex 官方影视数据模块，提供 TMDB 榜单、片单、分类及按语言更新的地区剧集与综艺": "Módulo multimedia oficial de Rex con listas, colecciones, categorías y series y programas regionales de TMDB según el idioma"
+        },
+        "fr": {
+          "Rex 官方影视数据模块，提供 TMDB 榜单、片单、分类及按语言更新的地区剧集与综艺": "Module multimédia officiel de Rex avec classements, listes, catégories et séries et émissions régionales TMDB selon la langue"
+        },
+        "pt-BR": {
+          "Rex 官方影视数据模块，提供 TMDB 榜单、片单、分类及按语言更新的地区剧集与综艺": "Módulo oficial de mídia do Rex com rankings, listas, categorias e séries e programas regionais do TMDB por idioma"
+        },
+        "ru": {
+          "Rex 官方影视数据模块，提供 TMDB 榜单、片单、分类及按语言更新的地区剧集与综艺": "Официальный медиамодуль Rex с рейтингами, списками, категориями и региональными сериалами и шоу TMDB по языку"
+        },
+        "ar": {
+          "Rex 官方影视数据模块，提供 TMDB 榜单、片单、分类及按语言更新的地区剧集与综艺": "وحدة الوسائط الرسمية من Rex لقوائم وتصنيفات TMDB والمسلسلات والبرامج الإقليمية حسب اللغة"
+        }
+      }
+    },
+    {
+      "id": "rex.bangumi",
+      "title": "动漫数据",
+      "version": "1.0.1",
+      "requiredVersion": "0.0.1",
+      "description": "Rex 动漫数据模块，提供每日放送、近期热门、排行榜、年度新番与分类浏览",
+      "author": "Rex",
+      "url": "https://assets.rexnow.tv/scripts/bangumi.js",
+      "i18n": {
+        "en": {
+          "动漫数据": "Anime Data",
+          "Rex 动漫数据模块，提供每日放送、近期热门、排行榜、年度新番与分类浏览": "Rex anime module with daily broadcasts, recent highlights, rankings, yearly releases, and category browsing"
+        },
+        "zh-Hant": {
+          "动漫数据": "動漫資料",
+          "Rex 动漫数据模块，提供每日放送、近期热门、排行榜、年度新番与分类浏览": "Rex 動漫資料模組，提供每日放送、近期熱門、排行榜、年度新番與分類瀏覽"
+        },
+        "ja": {
+          "动漫数据": "アニメデータ",
+          "Rex 动漫数据模块，提供每日放送、近期热门、排行榜、年度新番与分类浏览": "毎日の放送、注目作、ランキング、年間新作、カテゴリーを提供するRexアニメモジュール"
+        },
+        "ko": {
+          "动漫数据": "애니메이션 데이터",
+          "Rex 动漫数据模块，提供每日放送、近期热门、排行榜、年度新番与分类浏览": "일일 방영, 최근 주목작, 순위, 연간 신작과 카테고리를 제공하는 Rex 애니메이션 모듈"
+        },
+        "es": {
+          "动漫数据": "Datos de anime",
+          "Rex 动漫数据模块，提供每日放送、近期热门、排行榜、年度新番与分类浏览": "Módulo de anime de Rex con emisiones diarias, novedades, clasificaciones, estrenos anuales y categorías"
+        },
+        "fr": {
+          "动漫数据": "Données d'anime",
+          "Rex 动漫数据模块，提供每日放送、近期热门、排行榜、年度新番与分类浏览": "Module anime Rex avec diffusions quotidiennes, titres récents, classements, nouveautés annuelles et catégories"
+        },
+        "pt-BR": {
+          "动漫数据": "Dados de anime",
+          "Rex 动漫数据模块，提供每日放送、近期热门、排行榜、年度新番与分类浏览": "Módulo de anime do Rex com exibições diárias, destaques recentes, rankings, lançamentos anuais e categorias"
+        },
+        "ru": {
+          "动漫数据": "Данные аниме",
+          "Rex 动漫数据模块，提供每日放送、近期热门、排行榜、年度新番与分类浏览": "Модуль аниме Rex с ежедневным расписанием, новинками, рейтингами, премьерами года и категориями"
+        },
+        "ar": {
+          "动漫数据": "بيانات الأنمي",
+          "Rex 动漫数据模块，提供每日放送、近期热门、排行榜、年度新番与分类浏览": "وحدة أنمي من Rex للبث اليومي والأعمال الرائجة والتصنيفات وإصدارات العام والفئات"
+        }
+      }
+    },
+    {
+      "id": "rex.danmu",
+      "title": "自定义弹幕",
+      "version": "1.0.1",
+      "requiredVersion": "0.0.2",
+      "description": "Rex 弹幕模块，支持弹弹play及用户配置的兼容弹幕服务",
+      "author": "Rex",
+      "url": "https://assets.rexnow.tv/scripts/danmu.js",
+      "i18n": {
+        "en": {
+          "自定义弹幕": "Custom Danmu",
+          "Rex 弹幕模块，支持弹弹play及用户配置的兼容弹幕服务": "Rex danmu module supporting DanDanPlay and user-configured compatible services"
+        },
+        "zh-Hant": {
+          "自定义弹幕": "自訂彈幕",
+          "Rex 弹幕模块，支持弹弹play及用户配置的兼容弹幕服务": "Rex 彈幕模組，支援彈彈play及使用者設定的相容彈幕服務"
+        },
+        "ja": {
+          "自定义弹幕": "カスタムコメント",
+          "Rex 弹幕模块，支持弹弹play及用户配置的兼容弹幕服务": "DanDanPlayとユーザー設定の互換サービスに対応するRexコメントモジュール"
+        },
+        "ko": {
+          "自定义弹幕": "사용자 지정 댓글",
+          "Rex 弹幕模块，支持弹弹play及用户配置的兼容弹幕服务": "DanDanPlay 및 사용자 설정 호환 서비스를 지원하는 Rex 댓글 모듈"
+        },
+        "es": {
+          "自定义弹幕": "Danmu personalizado",
+          "Rex 弹幕模块，支持弹弹play及用户配置的兼容弹幕服务": "Módulo danmu de Rex compatible con DanDanPlay y servicios configurados por el usuario"
+        },
+        "fr": {
+          "自定义弹幕": "Danmu personnalisé",
+          "Rex 弹幕模块，支持弹弹play及用户配置的兼容弹幕服务": "Module danmu Rex compatible avec DanDanPlay et les services configurés par l'utilisateur"
+        },
+        "pt-BR": {
+          "自定义弹幕": "Danmu personalizado",
+          "Rex 弹幕模块，支持弹弹play及用户配置的兼容弹幕服务": "Módulo danmu do Rex compatível com DanDanPlay e serviços configurados pelo usuário"
+        },
+        "ru": {
+          "自定义弹幕": "Настраиваемые комментарии",
+          "Rex 弹幕模块，支持弹弹play及用户配置的兼容弹幕服务": "Модуль комментариев Rex с поддержкой DanDanPlay и совместимых пользовательских сервисов"
+        },
+        "ar": {
+          "自定义弹幕": "تعليقات Danmu مخصصة",
+          "Rex 弹幕模块，支持弹弹play及用户配置的兼容弹幕服务": "وحدة Danmu من Rex تدعم DanDanPlay والخدمات المتوافقة التي يضبطها المستخدم"
+        }
+      }
+    },
+    {
+      "id": "rex.nlsearch",
+      "title": "AI 搜索",
+      "version": "1.0.1",
+      "requiredVersion": "0.0.1",
+      "description": "Rex AI 搜索模块，可用自然语言查找电影、剧集与相关作品",
+      "author": "Rex",
+      "url": "https://assets.rexnow.tv/scripts/nlsearch.js",
+      "i18n": {
+        "en": {
+          "AI 搜索": "AI Search",
+          "Rex AI 搜索模块，可用自然语言查找电影、剧集与相关作品": "Rex AI search module for finding movies, series, and related titles with natural language"
+        },
+        "zh-Hant": {
+          "AI 搜索": "AI 搜尋",
+          "Rex AI 搜索模块，可用自然语言查找电影、剧集与相关作品": "Rex AI 搜尋模組，可用自然語言尋找電影、劇集與相關作品"
+        },
+        "ja": {
+          "AI 搜索": "AI検索",
+          "Rex AI 搜索模块，可用自然语言查找电影、剧集与相关作品": "自然言語で映画、ドラマ、関連作品を探せるRex AI検索モジュール"
+        },
+        "ko": {
+          "AI 搜索": "AI 검색",
+          "Rex AI 搜索模块，可用自然语言查找电影、剧集与相关作品": "자연어로 영화, 시리즈 및 관련 작품을 찾는 Rex AI 검색 모듈"
+        },
+        "es": {
+          "AI 搜索": "Búsqueda con IA",
+          "Rex AI 搜索模块，可用自然语言查找电影、剧集与相关作品": "Módulo de búsqueda con IA de Rex para encontrar películas, series y títulos relacionados usando lenguaje natural"
+        },
+        "fr": {
+          "AI 搜索": "Recherche IA",
+          "Rex AI 搜索模块，可用自然语言查找电影、剧集与相关作品": "Module de recherche IA Rex pour trouver films, séries et œuvres associées en langage naturel"
+        },
+        "pt-BR": {
+          "AI 搜索": "Busca com IA",
+          "Rex AI 搜索模块，可用自然语言查找电影、剧集与相关作品": "Módulo de busca com IA do Rex para encontrar filmes, séries e títulos relacionados em linguagem natural"
+        },
+        "ru": {
+          "AI 搜索": "Поиск с ИИ",
+          "Rex AI 搜索模块，可用自然语言查找电影、剧集与相关作品": "Модуль поиска Rex с ИИ для поиска фильмов, сериалов и похожих произведений на естественном языке"
+        },
+        "ar": {
+          "AI 搜索": "بحث بالذكاء الاصطناعي",
+          "Rex AI 搜索模块，可用自然语言查找电影、剧集与相关作品": "وحدة بحث Rex بالذكاء الاصطناعي للعثور على الأفلام والمسلسلات والأعمال المشابهة باللغة الطبيعية"
+        }
+      }
+    }
+  ]
+}
