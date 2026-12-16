@@ -15,6 +15,7 @@ struct DetailsView: View {
     @State private var playTarget: PlayTarget?
     @State private var showNotPlayableAlert = false
     @State private var isDownloading = false
+    @State private var showAddLibrary = false
 
     init(item: MediaItem) {
         _viewModel = StateObject(wrappedValue: DetailsViewModel(item: item))
@@ -36,10 +37,18 @@ struct DetailsView: View {
                 }
 
                 if viewModel.isFromModule && viewModel.matchedLibraryItem == nil {
-                    RexBanner(
-                        text: "这部作品来自模块，尚未在已连接资源库中匹配到可播放文件；可先加入待看，或到资源库/搜索中查看。",
-                        style: .info
-                    )
+                    VStack(alignment: .leading, spacing: 10) {
+                        RexBanner(
+                            text: "模块只提供片单与元数据，播放需要先在「资源库」连接视频来源（本地文件夹、Emby、WebDAV、SMB、云盘）并扫描。匹配到视频后播放按钮会自动启用。",
+                            style: .info
+                        )
+                        Button {
+                            showAddLibrary = true
+                        } label: {
+                            Label("添加资源库", systemImage: "plus.circle")
+                        }
+                        .buttonStyle(RexSecondaryButtonStyle())
+                    }
                     .padding(.horizontal, 16)
                 }
 
@@ -92,6 +101,9 @@ struct DetailsView: View {
         .fullScreenCover(item: $playTarget) { target in
             PlayerView(item: target.item, library: target.library, queue: target.queue)
                 .environmentObject(store)
+        }
+        .sheet(isPresented: $showAddLibrary) {
+            AddLibraryView()
         }
         .alert("暂无可播放资源", isPresented: $showNotPlayableAlert) {
             Button("好", role: .cancel) { }
