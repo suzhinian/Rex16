@@ -39,7 +39,10 @@ final class HomeViewModel: ObservableObject {
                 let items = ModuleManager.shared.mapModuleItems(result.value, moduleID: moduleID)
                 await MainActor.run {
                     self.loadingWidgetIDs.remove(widget.id)
-                    self.moduleStates[widget.id] = ModuleShelfState(isLoading: false, items: items, error: items.isEmpty ? "模块没有返回内容" : nil, logs: result.logs)
+                    let emptyMessage: String? = items.isEmpty
+                        ? "模块没有返回内容（\(ModuleManager.shared.describeRawShape(result.value))）"
+                        : nil
+                    self.moduleStates[widget.id] = ModuleShelfState(isLoading: false, items: items, error: emptyMessage, logs: result.logs)
                 }
             } catch {
                 await MainActor.run {
@@ -63,15 +66,24 @@ final class HomeViewModel: ObservableObject {
                     params[param.name] = custom
                     continue
                 }
-                switch param.name {
-                case "language":
-                    params[param.name] = store.settings.metadataLanguage
-                case "userId", "user_id":
-                    params[param.name] = UIDevice.current.identifierForVendor?.uuidString ?? ""
-                case "page":
+                let type = (param.type ?? "").lowercased()
+                if type == "page" {
                     params[param.name] = param.value ?? "1"
-                default:
-                    if let value = param.value { params[param.name] = value }
+                } else if type == "language" {
+                    params[param.name] = param.value ?? store.settings.metadataLanguage
+                } else if type == "userid" || type == "user_id" {
+                    params[param.name] = param.value ?? (UIDevice.current.identifierForVendor?.uuidString ?? "")
+                } else if type == "enumeration" {
+                    params[param.name] = param.value ?? param.enumOptions?.first?.value ?? ""
+                } else if let value = param.value {
+                    params[param.name] = value
+                } else {
+                    switch param.name {
+                    case "language": params[param.name] = store.settings.metadataLanguage
+                    case "userId", "user_id": params[param.name] = UIDevice.current.identifierForVendor?.uuidString ?? ""
+                    case "page": params[param.name] = "1"
+                    default: break
+                    }
                 }
             }
         }
