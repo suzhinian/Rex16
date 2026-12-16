@@ -195,6 +195,7 @@ final class PlayerCoordinator: NSObject, ObservableObject {
             self.sourceDiagnostic = nil
             self.attemptIndex = 0
             self.alternateURLs = []
+            self.wantsToPlay = autoplay
         }
 
         do {
@@ -225,6 +226,7 @@ final class PlayerCoordinator: NSObject, ObservableObject {
     }
 
     private var pendingAutoplay = false
+    private var wantsToPlay = false
 
     private func configureCurrentItem(url: URL, headers: [String: String], autoplayAfterReady: Bool) {
         let options: [String: Any]? = headers.isEmpty ? nil : ["AVURLAssetHTTPHeaderFieldsKey": headers]
@@ -285,7 +287,7 @@ final class PlayerCoordinator: NSObject, ObservableObject {
         attemptIndex += 1
         statusMessage = "主线路不可用，切换备用线路 \(attemptIndex)/\(alternateURLs.count)…"
         errorMessage = nil
-        let shouldPlay = pendingAutoplay || isPlaying
+        let shouldPlay = wantsToPlay || pendingAutoplay || isPlaying
         configureCurrentItem(url: next, headers: currentHeaders, autoplayAfterReady: shouldPlay)
         isBuffering = true
         return true
@@ -320,7 +322,7 @@ final class PlayerCoordinator: NSObject, ObservableObject {
                     self.isBuffering = false
                     self.errorMessage = nil
                     self.statusMessage = nil
-                    if self.pendingAutoplay {
+                    if self.pendingAutoplay || self.wantsToPlay {
                         self.pendingAutoplay = false
                         self.play()
                     }
@@ -367,6 +369,7 @@ final class PlayerCoordinator: NSObject, ObservableObject {
     // MARK: - 播放控制
 
     func play() {
+        wantsToPlay = true
         configureAudioSession()
         if let item = currentAVItem, item.status == .failed { return }
         player.playImmediately(atRate: Float(playbackRate))
@@ -381,6 +384,7 @@ final class PlayerCoordinator: NSObject, ObservableObject {
     }
 
     func pause() {
+        wantsToPlay = false
         player.pause()
         isPlaying = false
         updateNowPlaying()
@@ -450,6 +454,7 @@ final class PlayerCoordinator: NSObject, ObservableObject {
     private func handlePlaybackEnded() {
         didFinish = true
         isPlaying = false
+        wantsToPlay = false
         store?.markWatched(itemID: currentItem.id)
         reportProgressIfNeeded(force: true)
         if store?.settings.traktEnabled == true {

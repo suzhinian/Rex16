@@ -566,13 +566,37 @@ final class LibraryManager {
                 unique.append(candidate)
             }
             guard let primary = unique.first else { throw LibraryError.noPlayableSource }
+            let probeHeaders: [String: String] = [
+                "X-Emby-Token": client.token,
+                "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1"
+            ]
+            var probeLogs: [String] = []
+            var viable: [URL] = []
+            for candidate in unique.prefix(5) {
+                let probe = await HTTPClient.shared.probe(url: candidate, headers: probeHeaders)
+                let shortPath = candidate.path
+                if let error = probe.error {
+                    probeLogs.append("\(shortPath) ERR(\(error.prefix(24)))")
+                } else {
+                    probeLogs.append("\(shortPath) \(probe.status) \(probe.contentType.prefix(18))")
+                }
+                if (200..<400).contains(probe.status) {
+                    viable.append(candidate)
+                }
+            }
+            let ordered = viable.isEmpty ? unique : (viable + unique.filter { candidate in !viable.contains(candidate) })
+            let finalPrimary = ordered.first ?? primary
+            let diagnostics = "\(info.diagnostic) | " + probeLogs.joined(separator: " ; ")
             return PlaybackSource(
-                url: primary,
-                headers: ["X-Emby-Token": client.token],
+                url: finalPrimary,
+                headers: [
+                    "X-Emby-Token": client.token,
+                    "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1"
+                ],
                 libraryID: library.id,
                 item: item,
-                alternateURLs: Array(unique.dropFirst()),
-                diagnostic: info.diagnostic
+                alternateURLs: Array(ordered.dropFirst()),
+                diagnostic: diagnostics
             )
 
         case .smb:

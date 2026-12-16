@@ -338,6 +338,9 @@ final class EmbyClient {
             if !base.hasSuffix("/") { base += "/" }
             candidate = base + raw
         }
+        if candidate.hasPrefix("http://"), baseURL.scheme?.lowercased() == "https" {
+            candidate = "https://" + candidate.dropFirst("http://".count)
+        }
         guard var components = URLComponents(string: candidate) else { return nil }
         var items = components.queryItems ?? []
         if !items.contains(where: { $0.name.lowercased() == "api_key" }) {

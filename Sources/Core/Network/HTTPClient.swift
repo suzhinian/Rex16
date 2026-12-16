@@ -129,3 +129,25 @@ enum JSONBody {
         try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
     }
 }
+
+
+extension HTTPClient {
+    /// 用 HEAD 探测媒体地址是否可用，避免把 401/403/404 的地址交给 AVPlayer 长时间等待。
+    func probe(url: URL, headers: [String: String] = [:], timeout: TimeInterval = 12) async -> (status: Int, contentType: String, error: String?) {
+        var request = URLRequest(url: url)
+        request.httpMethod = "HEAD"
+        request.timeoutInterval = timeout
+        for (key, value) in headers {
+            request.setValue(value, forHTTPHeaderField: key)
+        }
+        do {
+            let (_, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse else {
+                return (0, "", "非 HTTP 响应")
+            }
+            return (http.statusCode, http.value(forHTTPHeaderField: "Content-Type") ?? "", nil)
+        } catch {
+            return (0, "", error.localizedDescription)
+        }
+    }
+}
