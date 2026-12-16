@@ -203,16 +203,118 @@ final class EmbyClient {
         return try response.decode(EmbyItem.self)
     }
 
-    /// 直接播放地址（静态直连，交给播放器处理转码/封装）。
+    /// 直接播放地址（静态直连，交给播放器处理封装）。
     func streamURL(itemID: String, mediaSourceID: String? = nil) -> URL {
         var items: [(String, String?)] = [
             ("static", "true"),
-            ("api_key", token)
+            ("api_key", token),
+            ("DeviceId", deviceID)
         ]
         if let mediaSourceID, !mediaSourceID.isEmpty {
             items.append(("MediaSourceId", mediaSourceID))
         }
         return baseURL.appendingPathComponent("Videos/\(itemID)/stream").appendingQueryItems(items)
+    }
+
+    private struct EmbyPlaybackInfoResponse: Codable {
+        var MediaSources: [EmbyPlaybackSource]?
+    }
+
+    private struct EmbyPlaybackSource: Codable {
+        var Id: String?
+        var Container: String?
+        var SupportsDirectStream: Bool?
+        var SupportsDirectPlay: Bool?
+        var DirectStreamUrl: String?
+        var TranscodingUrl: String?
+    }
+
+    /// 向 Emby 请求 PlaybackInfo，拿到服务器认可的 MediaSourceId 和直连/转码地址。
+    func playbackInfoURL(itemID: String) async -> URL? {
+        let url = baseURL.appendingPathComponent("Items/\(itemID)/PlaybackInfo")
+            .appendingQueryItems([("UserId", userID), ("api_key", token)])
+        let profile: [String: Any] = [
+            "DeviceProfile": [
+                "MaxStreamingBitrate": 120_000_000,
+                "MaxStaticBitrate": 100_000_000,
+                "DirectPlayProfiles": [
+                    [
+                        "Container": "mp4,m4v,mov,ts",
+                        "Type": "Video",
+                        "VideoCodec": "h264,hevc,mpeg4",
+                        "AudioCodec": "aac,mp3,ac3,eac3,flac"
+                    ]
+                ],
+                "TranscodingProfiles": [
+                    [
+                        "Container": "ts",
+                        "Type": "Video",
+                        "VideoCodec": "h264",
+                        "AudioCodec": "aac",
+                        "Protocol": "hls",
+                        "Context": "Streaming",
+                        "MaxAudioChannels": "2",
+                        "MinSegments": 1,
+                        "BreakOnNonKeyFrames": true
+                    ]
+                ],
+                "SubtitleProfiles": [
+                    ["Format": "vtt", "Method": "External"]
+                ]
+            ]
+        ]
+        guard let body = JSONBody.data(profile) else { return nil }
+        let headers = authHeaders.merging(["Content-Type": "application/json"]) { _, new in new }
+        guard let response = try? await HTTPClient.shared.send(method: "POST", url: url, headers: headers, body: body),
+              response.isSuccess else {
+            return nil
+        }
+        guard let payload = try? response.decode(EmbyPlaybackInfoResponse.self),
+              let source = payload.MediaSources?.first else {
+            return nil
+        }
+        let container = (source.Container ?? "").lowercased()
+        let directContainers: Set<String> = ["mp4", "m4v", "mov", "ts"]
+        let canDirect = (source.SupportsDirectPlay == true || source.SupportsDirectStream == true) && directContainers.contains(container)
+        if canDirect {
+            if let direct = source.DirectStreamUrl, let resolved = resolveEmbyURL(direct, token: token) {
+                return resolved
+            }
+            return streamURL(itemID: itemID, mediaSourceID: source.Id)
+        }
+        if let transcoding = source.TranscodingUrl, let resolved = resolveEmbyURL(transcoding, token: token) {
+            return resolved
+        }
+        let session = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        return hlsStreamURL(itemID: itemID, mediaSourceID: source.Id, playSessionID: session)
+    }
+
+    private func resolveEmbyURL(_ raw: String, token: String) -> URL? {
+        var url: URL?
+        if raw.hasPrefix("http://") || raw.hasPrefix("https://") {
+            url = URL(string: raw)
+        } else if raw.hasPrefix("/") {
+            guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else { return nil }
+            let combined: String
+            if baseURL.path != "/" && !baseURL.path.isEmpty && !raw.hasPrefix(baseURL.path) {
+                combined = baseURL.path + raw
+            } else {
+                combined = raw
+            }
+            if let qIndex = combined.firstIndex(of: "?") {
+                components.path = String(combined[..<qIndex])
+                components.query = String(combined[combined.index(after: qIndex)...])
+            } else {
+                components.path = combined
+                components.query = nil
+            }
+            url = components.url
+        } else {
+            url = baseURL.appendingPathComponent(raw)
+        }
+        guard let resolved = url else { return nil }
+        if let query = resolved.query, query.contains("api_key=") { return resolved }
+        return resolved.appendingQueryItems([("api_key", token)])
     }
 
     /// 非直连容器（mkv/avi 等）走 Emby HLS 转码，AVPlayer 才能播放。

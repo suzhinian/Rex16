@@ -36,6 +36,7 @@ final class PlayerCoordinator: NSObject, ObservableObject {
     @Published var isPiPActive = false
     @Published var didFinish = false
     @Published var videoGravity: AVLayerVideoGravity = .resizeAspect
+    @Published var sourceDescription: String?
 
     let player = AVPlayer()
     private(set) var library: Library
@@ -188,6 +189,7 @@ final class PlayerCoordinator: NSObject, ObservableObject {
             let source = try await LibraryManager.shared.playbackSource(for: item, library: library)
             await MainActor.run {
                 self.statusMessage = nil
+                self.sourceDescription = source.url.host.map { "\($0)\(source.url.path)" } ?? source.url.absoluteString
                 let options: [String: Any]? = source.headers.isEmpty ? nil : ["AVURLAssetHTTPHeaderFieldsKey": source.headers]
                 let asset = AVURLAsset(url: source.url, options: options)
                 let avItem = AVPlayerItem(asset: asset)
@@ -252,7 +254,13 @@ final class PlayerCoordinator: NSObject, ObservableObject {
                         self.play()
                     }
                 case .failed:
-                    self.errorMessage = avItem.error?.localizedDescription ?? "播放失败"
+                    let nsError = avItem.error as NSError?
+                    let base = nsError?.localizedDescription ?? "播放失败"
+                    if let nsError {
+                        self.errorMessage = "\(base)（\(nsError.domain) \(nsError.code)）"
+                    } else {
+                        self.errorMessage = base
+                    }
                     self.isBuffering = false
                     self.statusMessage = nil
                 case .unknown:

@@ -539,6 +539,13 @@ struct PlayerView: View {
                 .foregroundStyle(.white.opacity(0.75))
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 24)
+            if let source = coordinator.sourceDescription, !source.isEmpty {
+                Text(source)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.45))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+            }
             HStack(spacing: 12) {
                 Button("关闭") { dismiss() }
                     .buttonStyle(RexSecondaryButtonStyle())

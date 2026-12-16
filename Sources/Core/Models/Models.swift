@@ -166,6 +166,8 @@ struct MediaItem: Identifiable, Codable, Hashable {
     /// 本地相对路径 / WebDAV 路径 / Emby ItemId / 网盘 fileId
     var remotePath: String?
     var remoteID: String?
+    /// Emby MediaSourceId（HLS 转码/直连时需要）
+    var remoteMediaID: String? = nil
     var streamURL: String?
     var isFolder: Bool = false
     var seasonNumber: Int?
