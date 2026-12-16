@@ -260,20 +260,57 @@ final class ModuleManager {
 
     // MARK: - 结果映射
 
+    func describeRawShape(_ raw: Any?) -> String {
+        guard let raw else { return "返回 null" }
+        if raw is NSNull { return "返回 null" }
+        if let string = raw as? String { return "返回字符串（长度 \(string.count)）" }
+        if let array = raw as? [Any] { return "返回数组（\(array.count) 项）" }
+        if let dict = raw as? [String: Any] {
+            let keys = dict.keys.sorted().prefix(8).joined(separator: ", ")
+            return "返回对象（键：\(keys)）"
+        }
+        return "返回类型 \(type(of: raw))"
+    }
+
     func mapModuleItems(_ raw: Any?, moduleID: String) -> [MediaItem] {
-        var dictionaries: [[String: Any]] = []
+        var value = raw
+        if let string = raw as? String,
+           let data = string.data(using: .utf8),
+           let parsed = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) {
+            value = parsed
+        }
+        let dictionaries = Self.extractDictionaries(from: value, depth: 0)
+        return dictionaries.map { mapModuleItem($0, moduleID: moduleID) }
+    }
+
+    /// 兼容模块返回的各种结构：数组、{results/items/data/list/videos/...}、嵌套对象里的字典数组。
+    private static func extractDictionaries(from raw: Any?, depth: Int) -> [[String: Any]] {
+        guard depth < 4, let raw else { return [] }
         if let array = raw as? [[String: Any]] {
-            dictionaries = array
-        } else if let dict = raw as? [String: Any] {
-            if let results = dict["results"] as? [[String: Any]] {
-                dictionaries = results
-            } else if let items = dict["items"] as? [[String: Any]] {
-                dictionaries = items
-            } else if let data = dict["data"] as? [[String: Any]] {
-                dictionaries = data
+            return array
+        }
+        if let anyArray = raw as? [Any] {
+            let dicts = anyArray.compactMap { $0 as? [String: Any] }
+            if !dicts.isEmpty { return dicts }
+            for item in anyArray {
+                let nested = extractDictionaries(from: item, depth: depth + 1)
+                if !nested.isEmpty { return nested }
+            }
+            return []
+        }
+        guard let dict = raw as? [String: Any] else { return [] }
+        let preferredKeys = ["results", "items", "data", "list", "videos", "records", "rows", "animes", "episodes", "listData", "contents", "posts"]
+        for key in preferredKeys {
+            if let value = dict[key] {
+                let result = extractDictionaries(from: value, depth: depth + 1)
+                if !result.isEmpty { return result }
             }
         }
-        return dictionaries.map { mapModuleItem($0, moduleID: moduleID) }
+        for (_, value) in dict {
+            let result = extractDictionaries(from: value, depth: depth + 1)
+            if !result.isEmpty { return result }
+        }
+        return []
     }
 
     func mapModuleItem(_ dict: [String: Any], moduleID: String) -> MediaItem {
