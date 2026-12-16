@@ -7,12 +7,17 @@ struct EmbyUserData: Codable {
 }
 
 struct EmbyMediaStream: Codable {
-    var Type: String?
+    var streamType: String?
     var Index: Int?
     var Codec: String?
     var Language: String?
     var DisplayTitle: String?
     var IsDefault: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case streamType = "Type"
+        case Index, Codec, Language, DisplayTitle, IsDefault
+    }
 }
 
 struct EmbyMediaSource: Codable {
@@ -26,7 +31,7 @@ struct EmbyMediaSource: Codable {
 struct EmbyItem: Codable {
     var Id: String
     var Name: String?
-    var Type: String?
+    var itemType: String?
     var Overview: String?
     var ProductionYear: Int?
     var RunTimeTicks: Int64?
@@ -42,6 +47,13 @@ struct EmbyItem: Codable {
     var ProviderIds: [String: String]?
     var UserData: EmbyUserData?
     var MediaSources: [EmbyMediaSource]?
+
+    enum CodingKeys: String, CodingKey {
+        case Id, Name, Overview, ProductionYear, RunTimeTicks, CommunityRating, Genres
+        case ImageTags, BackdropImageTags, SeriesId, SeriesName, ParentIndexNumber, IndexNumber
+        case PremiereDate, ProviderIds, UserData, MediaSources
+        case itemType = "Type"
+    }
 }
 
 struct EmbyItemsResponse: Codable {
