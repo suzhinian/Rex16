@@ -87,6 +87,7 @@ final class ModuleManager {
             )
             store.upsertModule(module)
         }
+        store.seedOfficialHomeWidgetsIfNeeded()
     }
 
     private func bundleResourceURL(name: String, ext: String, subdirectory: String) -> URL? {
