@@ -445,8 +445,14 @@ struct ModuleDetailView: View {
             if values[param.name] == nil {
                 if param.name == "language" {
                     values[param.name] = store.settings.metadataLanguage
+                } else if let value = param.value {
+                    values[param.name] = value
+                } else if let first = param.enumOptions?.first?.value {
+                    values[param.name] = first
+                } else if (param.type ?? "").lowercased() == "page" {
+                    values[param.name] = "1"
                 } else {
-                    values[param.name] = param.value ?? ""
+                    values[param.name] = ""
                 }
             }
         }
