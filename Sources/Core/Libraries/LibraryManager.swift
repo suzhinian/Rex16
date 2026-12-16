@@ -541,8 +541,17 @@ final class LibraryManager {
         case .emby:
             let client = try embyClient(library: library, credentials: credentials)
             guard let remoteID = item.remoteID else { throw LibraryError.noPlayableSource }
+            let ext = (item.fileExtension ?? (item.remotePath.map { ($0 as NSString).pathExtension } ?? "")).lowercased()
+            let directExtensions: Set<String> = ["mp4", "m4v", "mov", "ts", "m3u8"]
+            let url: URL
+            if directExtensions.contains(ext) {
+                url = client.streamURL(itemID: remoteID)
+            } else {
+                let session = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+                url = client.hlsStreamURL(itemID: remoteID, mediaSourceID: nil, playSessionID: session)
+            }
             return PlaybackSource(
-                url: client.streamURL(itemID: remoteID),
+                url: url,
                 libraryID: library.id,
                 item: item
             )
