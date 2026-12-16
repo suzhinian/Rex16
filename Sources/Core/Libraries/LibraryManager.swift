@@ -547,57 +547,76 @@ final class LibraryManager {
             )
 
         case .emby:
-            let client = try embyClient(library: library, credentials: credentials)
+            var embyCredentials = credentials
+            var client = try embyClient(library: library, credentials: embyCredentials)
             guard let remoteID = item.remoteID else { throw LibraryError.noPlayableSource }
-            let info = await client.playbackCandidates(itemID: remoteID)
-            let mediaSourceID = (item.remoteMediaID?.isEmpty == false ? item.remoteMediaID : remoteID)
-            var candidates: [URL] = info.urls
-            if let extDirect = item.fileExtension?.lowercased(), ["mp4", "m4v", "mov", "ts"].contains(extDirect) {
+            let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1"
+
+            func makeCandidates(for client: EmbyClient) async -> (urls: [URL], diagnostic: String) {
+                let info = await client.playbackCandidates(itemID: remoteID)
+                let mediaSourceID = (item.remoteMediaID?.isEmpty == false ? item.remoteMediaID : remoteID)
+                var candidates: [URL] = info.urls
+                if let extDirect = item.fileExtension?.lowercased(), ["mp4", "m4v", "mov", "ts"].contains(extDirect) {
+                    candidates.append(client.streamURL(itemID: remoteID, mediaSourceID: mediaSourceID))
+                }
+                let session = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+                candidates.append(client.hlsStreamURL(itemID: remoteID, mediaSourceID: mediaSourceID, playSessionID: session))
                 candidates.append(client.streamURL(itemID: remoteID, mediaSourceID: mediaSourceID))
-            }
-            let session = UUID().uuidString.replacingOccurrences(of: "-", with: "")
-            candidates.append(client.hlsStreamURL(itemID: remoteID, mediaSourceID: mediaSourceID, playSessionID: session))
-            candidates.append(client.streamURL(itemID: remoteID, mediaSourceID: mediaSourceID))
-            candidates.append(client.downloadURL(itemID: remoteID))
-            var unique: [URL] = []
-            var seen = Set<String>()
-            for candidate in candidates where !seen.contains(candidate.absoluteString) {
-                seen.insert(candidate.absoluteString)
-                unique.append(candidate)
-            }
-            guard let primary = unique.first else { throw LibraryError.noPlayableSource }
-            let probeHeaders: [String: String] = [
-                "X-Emby-Token": client.token,
-                "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1"
-            ]
-            var probeLogs: [String] = []
-            var viable: [URL] = []
-            for candidate in unique.prefix(5) {
-                let probe = await HTTPClient.shared.probe(url: candidate, headers: probeHeaders)
-                let shortPath = candidate.path
-                if let error = probe.error {
-                    probeLogs.append("\(shortPath) ERR(\(error.prefix(24)))")
-                } else {
-                    let len = probe.contentLength.isEmpty ? "-" : probe.contentLength
-                    probeLogs.append("\(shortPath) \(probe.status) \(probe.contentType.prefix(18)) len=\(len) range=\(probe.acceptRanges.prefix(5))")
+                candidates.append(client.downloadURL(itemID: remoteID))
+                var unique: [URL] = []
+                var seen = Set<String>()
+                for candidate in candidates where !seen.contains(candidate.absoluteString) {
+                    seen.insert(candidate.absoluteString)
+                    unique.append(candidate)
                 }
-                if (200..<400).contains(probe.status) {
-                    viable.append(candidate)
+                var logs: [String] = []
+                var viable: [URL] = []
+                let probeHeaders = client.playbackHeaders.merging(["User-Agent": userAgent]) { _, new in new }
+                for candidate in unique.prefix(5) {
+                    let probe = await HTTPClient.shared.probe(url: candidate, headers: probeHeaders)
+                    let p = candidate.path
+                    if let error = probe.error {
+                        logs.append("\(p) ERR(\(error.prefix(24)))")
+                    } else {
+                        let len = probe.contentLength.isEmpty ? "-" : probe.contentLength
+                        var line = "\(p) \(probe.status) \(probe.contentType.prefix(18)) len=\(len) range=\(probe.acceptRanges.prefix(5))"
+                        if probe.status >= 400, !probe.bodyPrefix.isEmpty {
+                            line += " body=\(probe.bodyPrefix.prefix(60))"
+                        }
+                        logs.append(line)
+                    }
+                    if (200..<400).contains(probe.status) { viable.append(candidate) }
                 }
+                let ordered = viable.isEmpty ? unique : (viable + unique.filter { c in !viable.contains(c) })
+                let diag = "\(info.diagnostic) | " + logs.joined(separator: " ; ")
+                return (ordered, diag)
             }
-            let ordered = viable.isEmpty ? unique : (viable + unique.filter { candidate in !viable.contains(candidate) })
-            let finalPrimary = ordered.first ?? primary
-            let diagnostics = "\(info.diagnostic) | " + probeLogs.joined(separator: " ; ")
+
+            var built = await makeCandidates(for: client)
+            // 若候选探测为 401/403，用保存的用户名密码重新登录拿新令牌再试一次
+            var needsReauth = false
+            if let first = built.urls.first {
+                let probe = await HTTPClient.shared.probe(url: first, headers: client.playbackHeaders)
+                needsReauth = probe.status == 401 || probe.status == 403
+            }
+            if needsReauth, !embyCredentials.username.isEmpty, !embyCredentials.password.isEmpty,
+               let fresh = try? await EmbyClient.authenticate(serverURL: library.serverURL, username: embyCredentials.username, password: embyCredentials.password) {
+                embyCredentials.token = fresh.token
+                embyCredentials.userID = fresh.userID
+                KeychainStore.shared.save(embyCredentials, account: "library.\(library.credentialRef)")
+                client = fresh
+                built = await makeCandidates(for: client)
+                built.diagnostic = "已重新登录 Emby 刷新令牌 | " + built.diagnostic
+            }
+            guard let primary = built.urls.first else { throw LibraryError.noPlayableSource }
+            let headers = client.playbackHeaders.merging(["User-Agent": userAgent]) { _, new in new }
             return PlaybackSource(
-                url: finalPrimary,
-                headers: [
-                    "X-Emby-Token": client.token,
-                    "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1"
-                ],
+                url: primary,
+                headers: headers,
                 libraryID: library.id,
                 item: item,
-                alternateURLs: Array(ordered.dropFirst()),
-                diagnostic: diagnostics
+                alternateURLs: Array(built.urls.dropFirst()),
+                diagnostic: built.diagnostic
             )
 
         case .smb:

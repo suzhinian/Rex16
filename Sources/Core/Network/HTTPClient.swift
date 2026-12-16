@@ -133,7 +133,7 @@ enum JSONBody {
 
 extension HTTPClient {
     /// 用 HEAD 探测媒体地址是否可用，避免把 401/403/404 的地址交给 AVPlayer 长时间等待。
-    func probe(url: URL, headers: [String: String] = [:], timeout: TimeInterval = 10) async -> (status: Int, contentType: String, contentLength: String, acceptRanges: String, error: String?) {
+    func probe(url: URL, headers: [String: String] = [:], timeout: TimeInterval = 10) async -> (status: Int, contentType: String, contentLength: String, acceptRanges: String, error: String?, bodyPrefix: String) {
         var request = URLRequest(url: url)
         request.httpMethod = "HEAD"
         request.timeoutInterval = timeout
@@ -143,17 +143,37 @@ extension HTTPClient {
         do {
             let (_, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse else {
-                return (0, "", "", "", "非 HTTP 响应")
+                return (0, "", "", "", "非 HTTP 响应", "")
             }
-            return (
-                http.statusCode,
-                http.value(forHTTPHeaderField: "Content-Type") ?? "",
-                http.value(forHTTPHeaderField: "Content-Length") ?? "",
-                http.value(forHTTPHeaderField: "Accept-Ranges") ?? "",
-                nil
-            )
+            let contentType = http.value(forHTTPHeaderField: "Content-Type") ?? ""
+            let contentLength = http.value(forHTTPHeaderField: "Content-Length") ?? ""
+            let acceptRanges = http.value(forHTTPHeaderField: "Accept-Ranges") ?? ""
+            var bodyPrefix = ""
+            if !(200..<400).contains(http.statusCode) {
+                var getRequest = request
+                getRequest.httpMethod = "GET"
+                getRequest.setValue("bytes=0-255", forHTTPHeaderField: "Range")
+                if let (bytes, _) = try? await session.bytes(for: getRequest) {
+                    var data = Data()
+                    var iterator = bytes.makeAsyncIterator()
+                    do {
+                        while data.count < 256 {
+                            if let byte = try await iterator.next() {
+                                data.append(byte)
+                            } else {
+                                break
+                            }
+                        }
+                    } catch { }
+                    bodyPrefix = String(data: data, encoding: .utf8)?
+                        .replacingOccurrences(of: "\n", with: " ")
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                        .prefix(160).description ?? ""
+                }
+            }
+            return (http.statusCode, contentType, contentLength, acceptRanges, nil, bodyPrefix)
         } catch {
-            return (0, "", "", "", error.localizedDescription)
+            return (0, "", "", "", error.localizedDescription, "")
         }
     }
 }

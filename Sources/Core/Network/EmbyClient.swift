@@ -123,15 +123,28 @@ final class EmbyClient {
     }
 
     static func deviceID() -> String {
-        let key = "rex.emby.deviceID"
-        if let existing = UserDefaults.standard.string(forKey: key) { return existing }
-        let value = UUID().uuidString
-        UserDefaults.standard.set(value, forKey: key)
+        let keychainKey = "emby.deviceID"
+        if let existing = KeychainStore.shared.string(account: keychainKey) { return existing }
+        let defaultsKey = "rex.emby.deviceID"
+        let value = UserDefaults.standard.string(forKey: defaultsKey) ?? UUID().uuidString
+        UserDefaults.standard.set(value, forKey: defaultsKey)
+        KeychainStore.shared.set(value, account: keychainKey)
         return value
     }
 
-    static func authHeader(deviceID: String) -> String {
-        "MediaBrowser Client=\"Rex\", Device=\"iOS\", DeviceId=\"\(deviceID)\", Version=\"\(RexStore.appVersion)\""
+    static func authHeader(deviceID: String, token: String? = nil) -> String {
+        var header = "MediaBrowser Client=\"Rex\", Device=\"iOS\", DeviceId=\"\(deviceID)\", Version=\"\(RexStore.appVersion)\""
+        if let token, !token.isEmpty {
+            header += ", Token=\"\(token)\""
+        }
+        return header
+    }
+
+    var playbackHeaders: [String: String] {
+        [
+            "X-Emby-Token": token,
+            "X-Emby-Authorization": Self.authHeader(deviceID: deviceID, token: token)
+        ]
     }
 
     static func authenticate(serverURL: String, username: String, password: String) async throws -> EmbyClient {
