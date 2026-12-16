@@ -412,7 +412,9 @@ struct CloudDriveLoginView: View {
                 let token = try await client.pollToken(deviceCode: deviceCode)
                 var credentials = store.credentials(for: library)
                 credentials.token = token.accessToken
-                credentials.refreshToken = token.refreshToken
+                if let refresh = token.refreshToken {
+                    credentials.refreshToken = refresh
+                }
                 if let expiresIn = token.expiresIn {
                     credentials.expiresAt = Date().addingTimeInterval(expiresIn)
                 }
