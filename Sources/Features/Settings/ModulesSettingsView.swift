@@ -193,7 +193,7 @@ private struct ModuleRowContent: View {
                         .foregroundStyle(RexTheme.textSecondary)
                         .lineLimit(2)
                 }
-                Text("\(module.id) · v\(module.version ?? "-")\(module.author.map { " · \($0)" } ?? "")")
+                Text("\(module.id) · v\(module.version ?? "-")\(module.metadata?.author.map { " · \($0)" } ?? "")")
                     .font(.caption2)
                     .foregroundStyle(RexTheme.textTertiary)
                     .lineLimit(1)
