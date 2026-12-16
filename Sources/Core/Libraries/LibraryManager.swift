@@ -299,7 +299,7 @@ final class LibraryManager {
 
     func mapEmbyItem(_ raw: EmbyItem, library: Library, client: EmbyClient, forcedSeriesID: String? = nil) -> MediaItem {
         let kind: MediaKind
-        switch raw.Type {
+        switch raw.itemType {
         case "Series": kind = .series
         case "Episode": kind = .episode
         default: kind = .movie
@@ -330,7 +330,7 @@ final class LibraryManager {
             item.duration = TimeInterval(ticks) / 10_000_000
         }
         if let mediaSource = raw.MediaSources?.first, let streams = mediaSource.MediaStreams {
-            for stream in streams where stream.Type == "Video" {
+            for stream in streams where stream.streamType == "Video" {
                 if let title = stream.DisplayTitle {
                     if title.lowercased().contains("2160") || title.lowercased().contains("4k") { item.resolutionLabel = "4K" }
                     else if title.contains("1080") { item.resolutionLabel = "1080P" }
