@@ -132,13 +132,27 @@ final class WebDAVClient {
 
     init(serverURL: String, username: String, password: String) throws {
         var raw = serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !raw.contains("://") { raw = "http://" + raw }
-        guard let url = URL(string: raw), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), url.host != nil else {
+        if !raw.contains("://") {
+            let lower = raw.lowercased()
+            if lower.hasSuffix(":443") || lower.hasSuffix(":8443") {
+                raw = "https://" + raw
+            } else {
+                raw = "http://" + raw
+            }
+        }
+        guard var components = URLComponents(string: raw),
+              let originalScheme = components.scheme?.lowercased(),
+              ["http", "https"].contains(originalScheme),
+              components.host != nil else {
             throw WebDAVError.invalidServerURL
         }
-        var normalized = raw
-        while normalized.hasSuffix("/") { normalized.removeLast() }
-        guard let finalURL = URL(string: normalized) else { throw WebDAVError.invalidServerURL }
+        if originalScheme == "http", components.port == 443 || components.port == 8443 {
+            components.scheme = "https"
+        }
+        while components.path.hasSuffix("/") && components.path.count > 1 {
+            components.path.removeLast()
+        }
+        guard let finalURL = components.url else { throw WebDAVError.invalidServerURL }
         self.serverURL = finalURL
         self.username = username
         self.password = password

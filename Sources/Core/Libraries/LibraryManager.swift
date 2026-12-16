@@ -136,7 +136,12 @@ final class LibraryManager {
     // MARK: - WebDAV
 
     func webDAVRootPath(library: Library) -> String {
-        let serverPath = URL(string: library.serverURL)?.path ?? ""
+        var raw = library.serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !raw.contains("://") {
+            let lower = raw.lowercased()
+            raw = (lower.hasSuffix(":443") || lower.hasSuffix(":8443") ? "https://" : "http://") + raw
+        }
+        let serverPath = URLComponents(string: raw)?.path ?? ""
         let sub = library.rootPath.trimmingCharacters(in: .whitespacesAndNewlines)
         if sub.isEmpty || sub == "/" {
             return serverPath.isEmpty ? "/" : serverPath

@@ -100,9 +100,23 @@ final class EmbyClient {
 
     static func normalizeServerURL(_ raw: String) throws -> URL {
         var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !value.contains("://") { value = "http://" + value }
+        if !value.contains("://") {
+            let lower = value.lowercased()
+            if lower.hasSuffix(":443") || lower.hasSuffix(":8920") || lower.hasSuffix(":8443") {
+                value = "https://" + value
+            } else {
+                value = "http://" + value
+            }
+        }
         while value.hasSuffix("/") { value.removeLast() }
-        guard let url = URL(string: value), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), url.host != nil else {
+        guard var components = URLComponents(string: value) else { throw EmbyError.invalidServer }
+        if components.scheme?.lowercased() == "http", components.port == 443 || components.port == 8920 || components.port == 8443 {
+            components.scheme = "https"
+        }
+        guard let url = components.url,
+              let scheme = url.scheme?.lowercased(),
+              ["http", "https"].contains(scheme),
+              url.host != nil else {
             throw EmbyError.invalidServer
         }
         return url
@@ -134,6 +148,9 @@ final class EmbyClient {
             body: JSONBody.data(["Username": username, "Pw": password])
         )
         if response.statusCode == 401 { throw EmbyError.unauthorized }
+        if response.text.contains("plain HTTP request was sent to HTTPS port") {
+            throw EmbyError.badStatus(400, "服务器要求 HTTPS，请把服务器地址改成 https:// 开头")
+        }
         guard response.isSuccess else { throw EmbyError.badStatus(response.statusCode, response.text) }
         let auth = try response.decode(EmbyAuthResponse.self)
         return EmbyClient(baseURL: base, token: auth.AccessToken, userID: auth.User.Id, deviceID: device)
