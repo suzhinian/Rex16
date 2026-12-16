@@ -522,6 +522,43 @@ final class RexStore: ObservableObject {
         persist()
     }
 
+    /// 首次安装官方模块后，为首页自动加入可直接出内容的模块横排。
+    func seedOfficialHomeWidgetsIfNeeded() {
+        let key = "rex.home.seeded.official.v1"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        let hasTMDB = modules.contains { $0.id == "rex.tmdb" && $0.enabled }
+        let hasBangumi = modules.contains { $0.id == "rex.bangumi" && $0.enabled }
+        guard hasTMDB || hasBangumi else { return }
+
+        var seeded: [HomeWidget] = []
+        if hasTMDB {
+            seeded.append(HomeWidget(kind: .scriptFunction, title: "热门电影", moduleID: "rex.tmdb", functionID: "trendingMovies"))
+            seeded.append(HomeWidget(kind: .scriptFunction, title: "最新电影", moduleID: "rex.tmdb", functionID: "latestMovies"))
+        }
+        if hasBangumi {
+            seeded.append(HomeWidget(kind: .scriptFunction, title: "每日播出", moduleID: "rex.bangumi", functionID: "dailySchedule", params: ["day": "today"]))
+            seeded.append(HomeWidget(kind: .scriptFunction, title: "近期注目", moduleID: "rex.bangumi", functionID: "trending"))
+            seeded.append(HomeWidget(kind: .scriptFunction, title: "排行榜", moduleID: "rex.bangumi", functionID: "ranking"))
+        }
+        seeded.append(HomeWidget(kind: .aiSearch, title: "AI 发现"))
+
+        var config: HomeConfiguration
+        if let id = activeEnvironment?.homeID, let existing = homeConfig(id: id) {
+            config = existing
+        } else if let first = homeConfigurations.first {
+            config = first
+        } else {
+            config = HomeConfiguration.defaultHome()
+        }
+        if !config.widgets.contains(where: { $0.kind == .scriptFunction }) {
+            let index = min(2, config.widgets.count)
+            config.widgets.insert(contentsOf: seeded, at: index)
+            updateHome(config)
+            toast("已为首页加入官方模块内容")
+        }
+        UserDefaults.standard.set(true, forKey: key)
+    }
+
     func moduleFunctionTitle(moduleID: String?, functionID: String?) -> String? {
         guard let module = module(id: moduleID) else { return nil }
         guard let functions = module.metadata?.modules else { return module.title }
