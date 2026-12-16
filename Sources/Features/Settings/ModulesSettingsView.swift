@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 struct ModulesSettingsView: View {
@@ -6,7 +7,7 @@ struct ModulesSettingsView: View {
 
     @State private var showURLAlert = false
     @State private var importURL = ""
-    @State private var showFileImporter = false
+    @State private var showModuleFilePicker = false
     @State private var isImporting = false
     @State private var errorMessage: String?
     @State private var isUpdatingOfficial = false
@@ -70,7 +71,9 @@ struct ModulesSettingsView: View {
                         Label("从 URL 导入模块", systemImage: "link")
                     }
                     Button {
-                        showFileImporter = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                            showModuleFilePicker = true
+                        }
                     } label: {
                         Label("从文件导入模块", systemImage: "doc")
                     }
@@ -99,14 +102,30 @@ struct ModulesSettingsView: View {
         } message: {
             Text("脚本需包含全局 WidgetMetadata，并实现所需函数。")
         }
-        .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.item]) { result in
-            switch result {
-            case .success(let url):
-                importFromFile(url)
-            case .failure(let error):
-                errorMessage = "选择文件失败：\(error.localizedDescription)"
+        .sheet(isPresented: $showModuleFilePicker) {
+            ModuleFilePicker(
+                contentTypes: Self.importContentTypes,
+                onPick: { url in
+                    showModuleFilePicker = false
+                    importFromFile(url)
+                },
+                onCancel: {
+                    showModuleFilePicker = false
+                }
+            )
+            .ignoresSafeArea()
+        }
+    }
+
+    /// iOS 16 文件选择器使用具体类型，避免部分文件被置灰。
+    private static var importContentTypes: [UTType] {
+        var types: [UTType] = [.data, .text, .sourceCode, .plainText, .item]
+        for ext in ["js", "mjs", "json", "txt", "rexmod"] {
+            if let type = UTType(filenameExtension: ext), !types.contains(type) {
+                types.append(type)
             }
         }
+        return types
     }
 
     private func importFromURL(_ value: String) {
@@ -467,6 +486,47 @@ struct ModuleDetailView: View {
                     errorMessage = error.localizedDescription
                 }
             }
+        }
+    }
+}
+
+/// iOS 16 稳定的文件选择器：UIDocumentPicker + asCopy，避免 SwiftUI fileImporter 返回不可读 URL。
+struct ModuleFilePicker: UIViewControllerRepresentable {
+    let contentTypes: [UTType]
+    let onPick: (URL) -> Void
+    let onCancel: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: contentTypes, asCopy: true)
+        picker.delegate = context.coordinator
+        picker.allowsMultipleSelection = false
+        picker.shouldShowFileExtensions = true
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) { }
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let parent: ModuleFilePicker
+
+        init(_ parent: ModuleFilePicker) {
+            self.parent = parent
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            if let url = urls.first {
+                parent.onPick(url)
+            } else {
+                parent.onCancel()
+            }
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            parent.onCancel()
         }
     }
 }
