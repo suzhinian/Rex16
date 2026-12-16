@@ -556,12 +556,27 @@ struct PlayerView: View {
                     .padding(.horizontal, 24)
             }
             if let diagnostic = coordinator.sourceDiagnostic, !diagnostic.isEmpty {
-                Text(diagnostic)
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.38))
-                    .multilineTextAlignment(.center)
-                    .lineLimit(3)
-                    .padding(.horizontal, 24)
+                ScrollView {
+                    Text(diagnostic)
+                        .font(.system(size: 9, design: .monospaced))
+                        .foregroundStyle(.white.opacity(0.55))
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                }
+                .frame(maxHeight: 150)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.05)))
+                .padding(.horizontal, 18)
+                Button {
+                    let text = "\(coordinator.errorMessage ?? "")\n\(coordinator.sourceDescription ?? "")\n\(diagnostic)"
+                    UIPasteboard.general.string = text
+                    store.toast("诊断信息已复制")
+                } label: {
+                    Label("复制诊断", systemImage: "doc.on.doc")
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(RexTheme.accent)
             }
             HStack(spacing: 12) {
                 Button("关闭") { dismiss() }

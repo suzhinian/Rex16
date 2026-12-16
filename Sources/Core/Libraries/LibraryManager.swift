@@ -578,7 +578,8 @@ final class LibraryManager {
                 if let error = probe.error {
                     probeLogs.append("\(shortPath) ERR(\(error.prefix(24)))")
                 } else {
-                    probeLogs.append("\(shortPath) \(probe.status) \(probe.contentType.prefix(18))")
+                    let len = probe.contentLength.isEmpty ? "-" : probe.contentLength
+                    probeLogs.append("\(shortPath) \(probe.status) \(probe.contentType.prefix(18)) len=\(len) range=\(probe.acceptRanges.prefix(5))")
                 }
                 if (200..<400).contains(probe.status) {
                     viable.append(candidate)

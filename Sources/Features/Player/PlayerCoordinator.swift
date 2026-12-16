@@ -39,7 +39,7 @@ final class PlayerCoordinator: NSObject, ObservableObject {
     @Published var sourceDescription: String?
     @Published var sourceDiagnostic: String?
 
-    private var alternateURLs: [URL] = []
+    private var attempts: [(url: URL, headers: [String: String])] = []
     private var attemptIndex = 0
     private var currentHeaders: [String: String] = [:]
     private var stallToken = UUID()
@@ -194,7 +194,7 @@ final class PlayerCoordinator: NSObject, ObservableObject {
             self.isCleanedUp = false
             self.sourceDiagnostic = nil
             self.attemptIndex = 0
-            self.alternateURLs = []
+            self.attempts = []
             self.wantsToPlay = autoplay
         }
 
@@ -202,8 +202,13 @@ final class PlayerCoordinator: NSObject, ObservableObject {
             let source = try await LibraryManager.shared.playbackSource(for: item, library: library)
             await MainActor.run {
                 self.statusMessage = nil
-                self.alternateURLs = source.alternateURLs
-                self.attemptIndex = 0
+                var list: [(url: URL, headers: [String: String])] = [(source.url, source.headers)]
+                for url in source.alternateURLs { list.append((url, source.headers)) }
+                if !source.headers.isEmpty {
+                    for url in [source.url] + source.alternateURLs { list.append((url, [:])) }
+                }
+                self.attempts = list
+                self.attemptIndex = 1
                 self.currentHeaders = source.headers
                 self.sourceDiagnostic = source.diagnostic
                 self.player.automaticallyWaitsToMinimizeStalling = true
@@ -282,13 +287,14 @@ final class PlayerCoordinator: NSObject, ObservableObject {
     }
 
     private func tryNextAlternate() -> Bool {
-        guard attemptIndex < alternateURLs.count else { return false }
-        let next = alternateURLs[attemptIndex]
+        guard attemptIndex < attempts.count else { return false }
+        let next = attempts[attemptIndex]
         attemptIndex += 1
-        statusMessage = "主线路不可用，切换备用线路 \(attemptIndex)/\(alternateURLs.count)…"
+        statusMessage = "主线路不可用，切换备用线路 \(attemptIndex)/\(attempts.count)…"
         errorMessage = nil
+        currentHeaders = next.headers
         let shouldPlay = wantsToPlay || pendingAutoplay || isPlaying
-        configureCurrentItem(url: next, headers: currentHeaders, autoplayAfterReady: shouldPlay)
+        configureCurrentItem(url: next.url, headers: next.headers, autoplayAfterReady: shouldPlay)
         isBuffering = true
         return true
     }
