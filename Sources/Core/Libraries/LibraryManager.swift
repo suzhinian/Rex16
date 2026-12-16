@@ -7,6 +7,8 @@ struct PlaybackSource {
     var isLocalFile: Bool = false
     var libraryID: String
     var item: MediaItem
+    var alternateURLs: [URL] = []
+    var diagnostic: String? = nil
 }
 
 struct SubtitleCandidate: Identifiable, Hashable {
@@ -547,28 +549,30 @@ final class LibraryManager {
         case .emby:
             let client = try embyClient(library: library, credentials: credentials)
             guard let remoteID = item.remoteID else { throw LibraryError.noPlayableSource }
-            if let infoURL = await client.playbackInfoURL(itemID: remoteID) {
-                return PlaybackSource(
-                    url: infoURL,
-                    headers: ["X-Emby-Token": client.token],
-                    libraryID: library.id,
-                    item: item
-                )
+            let info = await client.playbackCandidates(itemID: remoteID)
+            let mediaSourceID = (item.remoteMediaID?.isEmpty == false ? item.remoteMediaID : remoteID)
+            var candidates: [URL] = info.urls
+            if let extDirect = item.fileExtension?.lowercased(), ["mp4", "m4v", "mov", "ts"].contains(extDirect) {
+                candidates.append(client.streamURL(itemID: remoteID, mediaSourceID: mediaSourceID))
             }
-            let ext = (item.fileExtension ?? (item.remotePath.map { ($0 as NSString).pathExtension } ?? "")).lowercased()
-            let directExtensions: Set<String> = ["mp4", "m4v", "mov", "ts", "m3u8"]
-            let url: URL
-            if directExtensions.contains(ext) {
-                url = client.streamURL(itemID: remoteID, mediaSourceID: item.remoteMediaID)
-            } else {
-                let session = UUID().uuidString.replacingOccurrences(of: "-", with: "")
-                url = client.hlsStreamURL(itemID: remoteID, mediaSourceID: item.remoteMediaID, playSessionID: session)
+            let session = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+            candidates.append(client.hlsStreamURL(itemID: remoteID, mediaSourceID: mediaSourceID, playSessionID: session))
+            candidates.append(client.streamURL(itemID: remoteID, mediaSourceID: mediaSourceID))
+            candidates.append(client.downloadURL(itemID: remoteID))
+            var unique: [URL] = []
+            var seen = Set<String>()
+            for candidate in candidates where !seen.contains(candidate.absoluteString) {
+                seen.insert(candidate.absoluteString)
+                unique.append(candidate)
             }
+            guard let primary = unique.first else { throw LibraryError.noPlayableSource }
             return PlaybackSource(
-                url: url,
+                url: primary,
                 headers: ["X-Emby-Token": client.token],
                 libraryID: library.id,
-                item: item
+                item: item,
+                alternateURLs: Array(unique.dropFirst()),
+                diagnostic: info.diagnostic
             )
 
         case .smb:

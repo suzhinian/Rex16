@@ -37,6 +37,11 @@ final class PlayerCoordinator: NSObject, ObservableObject {
     @Published var didFinish = false
     @Published var videoGravity: AVLayerVideoGravity = .resizeAspect
     @Published var sourceDescription: String?
+    @Published var sourceDiagnostic: String?
+
+    private var alternateURLs: [URL] = []
+    private var attemptIndex = 0
+    private var currentHeaders: [String: String] = [:]
 
     let player = AVPlayer()
     private(set) var library: Library
@@ -183,22 +188,22 @@ final class PlayerCoordinator: NSObject, ObservableObject {
             self.danmuComments = []
             self.lastReportedTime = -100
             self.isCleanedUp = false
+            self.sourceDiagnostic = nil
+            self.attemptIndex = 0
+            self.alternateURLs = []
         }
 
         do {
             let source = try await LibraryManager.shared.playbackSource(for: item, library: library)
             await MainActor.run {
                 self.statusMessage = nil
-                self.sourceDescription = source.url.host.map { "\($0)\(source.url.path)" } ?? source.url.absoluteString
-                let options: [String: Any]? = source.headers.isEmpty ? nil : ["AVURLAssetHTTPHeaderFieldsKey": source.headers]
-                let asset = AVURLAsset(url: source.url, options: options)
-                let avItem = AVPlayerItem(asset: asset)
-                avItem.preferredForwardBufferDuration = 8
-                self.player.replaceCurrentItem(with: avItem)
-                self.currentAVItem = avItem
-                self.observeCurrentItem(avItem)
+                self.alternateURLs = source.alternateURLs
+                self.attemptIndex = 0
+                self.currentHeaders = source.headers
+                self.sourceDiagnostic = source.diagnostic
+                self.player.automaticallyWaitsToMinimizeStalling = true
+                self.configureCurrentItem(url: source.url, headers: source.headers, autoplayAfterReady: autoplay)
                 self.isBuffering = !source.isLocalFile
-                self.updateNowPlaying()
             }
 
             Task { await self.loadSubtitles(for: item, library: library) }
@@ -206,11 +211,6 @@ final class PlayerCoordinator: NSObject, ObservableObject {
                 Task { await self.loadDanmu(for: item) }
             }
             Task { await self.loadAssetDurationFallback() }
-
-            if autoplay {
-                // 等 AVPlayerItem 进入 readyToPlay 后由 KVO 触发自动播放
-                pendingAutoplay = true
-            }
         } catch {
             await MainActor.run {
                 self.errorMessage = error.localizedDescription
@@ -221,6 +221,33 @@ final class PlayerCoordinator: NSObject, ObservableObject {
     }
 
     private var pendingAutoplay = false
+
+    private func configureCurrentItem(url: URL, headers: [String: String], autoplayAfterReady: Bool) {
+        let options: [String: Any]? = headers.isEmpty ? nil : ["AVURLAssetHTTPHeaderFieldsKey": headers]
+        let asset = AVURLAsset(url: url, options: options)
+        let avItem = AVPlayerItem(asset: asset)
+        // 网络缓冲与画质优化
+        avItem.preferredForwardBufferDuration = 12
+        avItem.preferredPeakBitRate = 0
+        avItem.canUseNetworkResourcesForLiveStreamingWhilePaused = true
+        player.replaceCurrentItem(with: avItem)
+        currentAVItem = avItem
+        sourceDescription = url.host.map { "\($0)\(url.path)" } ?? url.absoluteString
+        observeCurrentItem(avItem)
+        pendingAutoplay = autoplayAfterReady
+        updateNowPlaying()
+    }
+
+    private func tryNextAlternate() -> Bool {
+        guard attemptIndex < alternateURLs.count else { return false }
+        let next = alternateURLs[attemptIndex]
+        attemptIndex += 1
+        statusMessage = "主线路不可用，切换备用线路 \(attemptIndex)/\(alternateURLs.count)…"
+        let shouldPlay = pendingAutoplay || isPlaying
+        configureCurrentItem(url: next, headers: currentHeaders, autoplayAfterReady: shouldPlay)
+        isBuffering = true
+        return true
+    }
 
     private func loadAssetDurationFallback() async {
         guard let avItem = currentAVItem else { return }
@@ -254,6 +281,8 @@ final class PlayerCoordinator: NSObject, ObservableObject {
                         self.play()
                     }
                 case .failed:
+                    guard self.currentAVItem === avItem else { return }
+                    if self.tryNextAlternate() { return }
                     let nsError = avItem.error as NSError?
                     let base = nsError?.localizedDescription ?? "播放失败"
                     if let nsError {

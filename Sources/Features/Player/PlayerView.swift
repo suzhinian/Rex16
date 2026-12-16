@@ -546,6 +546,14 @@ struct PlayerView: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
             }
+            if let diagnostic = coordinator.sourceDiagnostic, !diagnostic.isEmpty {
+                Text(diagnostic)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.38))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .padding(.horizontal, 24)
+            }
             HStack(spacing: 12) {
                 Button("关闭") { dismiss() }
                     .buttonStyle(RexSecondaryButtonStyle())

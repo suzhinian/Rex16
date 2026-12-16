@@ -229,12 +229,19 @@ final class EmbyClient {
         var TranscodingUrl: String?
     }
 
-    /// 向 Emby 请求 PlaybackInfo，拿到服务器认可的 MediaSourceId 和直连/转码地址。
-    func playbackInfoURL(itemID: String) async -> URL? {
+    struct PlaybackCandidates {
+        var urls: [URL]
+        var diagnostic: String
+    }
+
+    /// 向 Emby 请求 PlaybackInfo，拿到服务器认可的直连/转码地址与 MediaSourceId。
+    func playbackCandidates(itemID: String) async -> PlaybackCandidates {
         let url = baseURL.appendingPathComponent("Items/\(itemID)/PlaybackInfo")
             .appendingQueryItems([("UserId", userID), ("api_key", token)])
         let profile: [String: Any] = [
+            "UserId": userID,
             "DeviceProfile": [
+                "Name": "Rex",
                 "MaxStreamingBitrate": 120_000_000,
                 "MaxStaticBitrate": 100_000_000,
                 "DirectPlayProfiles": [
@@ -243,6 +250,11 @@ final class EmbyClient {
                         "Type": "Video",
                         "VideoCodec": "h264,hevc,mpeg4",
                         "AudioCodec": "aac,mp3,ac3,eac3,flac"
+                    ],
+                    [
+                        "Container": "mp3,aac,flac,m4a",
+                        "Type": "Audio",
+                        "AudioCodec": "aac,mp3,flac"
                     ]
                 ],
                 "TranscodingProfiles": [
@@ -263,30 +275,47 @@ final class EmbyClient {
                 ]
             ]
         ]
-        guard let body = JSONBody.data(profile) else { return nil }
+        guard let body = JSONBody.data(profile) else {
+            return PlaybackCandidates(urls: [], diagnostic: "PlaybackInfo 请求体序列化失败")
+        }
         let headers = authHeaders.merging(["Content-Type": "application/json"]) { _, new in new }
-        guard let response = try? await HTTPClient.shared.send(method: "POST", url: url, headers: headers, body: body),
-              response.isSuccess else {
-            return nil
-        }
-        guard let payload = try? response.decode(EmbyPlaybackInfoResponse.self),
-              let source = payload.MediaSources?.first else {
-            return nil
-        }
-        let container = (source.Container ?? "").lowercased()
-        let directContainers: Set<String> = ["mp4", "m4v", "mov", "ts"]
-        let canDirect = (source.SupportsDirectPlay == true || source.SupportsDirectStream == true) && directContainers.contains(container)
-        if canDirect {
-            if let direct = source.DirectStreamUrl, let resolved = resolveEmbyURL(direct, token: token) {
-                return resolved
+        var diagnostic = ""
+        var infoURL: URL?
+        do {
+            let response = try await HTTPClient.shared.send(method: "POST", url: url, headers: headers, body: body)
+            diagnostic = "PlaybackInfo HTTP \(response.statusCode)"
+            if response.isSuccess {
+                if let payload = try? response.decode(EmbyPlaybackInfoResponse.self), let source = payload.MediaSources?.first {
+                    let container = (source.Container ?? "").lowercased()
+                    let directContainers: Set<String> = ["mp4", "m4v", "mov", "ts"]
+                    let canDirect = (source.SupportsDirectPlay == true || source.SupportsDirectStream == true) && directContainers.contains(container)
+                    diagnostic += " container=\(container) direct=\(canDirect) sourceId=\(source.Id ?? "-")"
+                    if canDirect, let direct = source.DirectStreamUrl, let resolved = resolveEmbyURL(direct, token: token) {
+                        infoURL = resolved
+                    } else if let transcoding = source.TranscodingUrl, let resolved = resolveEmbyURL(transcoding, token: token) {
+                        infoURL = resolved
+                    } else if canDirect {
+                        infoURL = streamURL(itemID: itemID, mediaSourceID: source.Id)
+                    } else {
+                        let session = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+                        infoURL = hlsStreamURL(itemID: itemID, mediaSourceID: source.Id, playSessionID: session)
+                    }
+                } else {
+                    diagnostic += " 无 MediaSources"
+                }
+            } else {
+                diagnostic += " \(response.text.prefix(100))"
             }
-            return streamURL(itemID: itemID, mediaSourceID: source.Id)
+        } catch {
+            diagnostic = "PlaybackInfo 请求失败：\(error.localizedDescription)"
         }
-        if let transcoding = source.TranscodingUrl, let resolved = resolveEmbyURL(transcoding, token: token) {
-            return resolved
-        }
-        let session = UUID().uuidString.replacingOccurrences(of: "-", with: "")
-        return hlsStreamURL(itemID: itemID, mediaSourceID: source.Id, playSessionID: session)
+        var urls: [URL] = []
+        if let infoURL { urls.append(infoURL) }
+        return PlaybackCandidates(urls: urls, diagnostic: diagnostic)
+    }
+
+    func downloadURL(itemID: String) -> URL {
+        baseURL.appendingPathComponent("Items/\(itemID)/Download").appendingQueryItems([("api_key", token)])
     }
 
     private func resolveEmbyURL(_ raw: String, token: String) -> URL? {
